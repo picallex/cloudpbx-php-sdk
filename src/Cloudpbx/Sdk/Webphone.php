@@ -193,4 +193,50 @@ final class Webphone extends Api
             $raw['summary'] ?? []
         );
     }
+
+    /**
+     * Sync the CRM user (pcx.users.username) that owns each extension of a domain.
+     *
+     * PUT /api/v1/management/vendor/picallex/agent_references
+     *
+     * Es una foto completa del dominio: hay que mandar TODOS los usuarios con
+     * extension, activos e inactivos. Un inactivo borra la referencia de su
+     * extension; una extension que no viene tambien se borra, pero si la foto
+     * dejaria sin referencia a mas de la mitad de las extensiones que hoy la
+     * tienen el servidor la rechaza entera con 409 (RequestError), salvo force.
+     *
+     * Each agent:
+     *   - extension (string)
+     *   - username (string|null), required when active
+     *   - active (bool)
+     *
+     * @param string $domain
+     * @param array<int, array<string, mixed>> $agents
+     * @param bool $force
+     *
+     * @return array<string, mixed> summary: updated, cleared_inactive,
+     *     cleared_missing, duplicates, not_found, unchanged
+     */
+    public function syncAgentReferences(string $domain, array $agents, bool $force = false)
+    {
+        Argument::isString($domain);
+
+        foreach ($agents as $agent) {
+            Argument::isArray($agent);
+            Argument::keyExists($agent, 'extension');
+            Argument::isString($agent['extension']);
+
+            if (!array_key_exists('active', $agent) || !is_bool($agent['active'])) {
+                throw new \InvalidArgumentException('active must be a boolean');
+            }
+        }
+
+        $query = $this->protocol->prepareQuery('/api/v1/management/vendor/picallex/agent_references');
+
+        return $this->protocol->update($query, [
+            'domain' => $domain,
+            'agents' => $agents,
+            'force' => $force,
+        ]) ?? [];
+    }
 }
